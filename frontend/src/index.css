@@ -1,0 +1,29 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 210 40% 98%;
+    --foreground: 211 63% 16%;
+    --card: 0 0% 100%;
+    --card-foreground: 211 63% 16%;
+    --muted: 210 40% 94%;
+    --muted-foreground: 215 16% 42%;
+    --border: 214 32% 89%;
+  }
+
+  .dark {
+    --background: 214 50% 8%;
+    --foreground: 210 40% 96%;
+    --card: 214 42% 12%;
+    --card-foreground: 210 40% 96%;
+    --muted: 215 35% 18%;
+    --muted-foreground: 215 20% 68%;
+    --border: 215 32% 22%;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+}

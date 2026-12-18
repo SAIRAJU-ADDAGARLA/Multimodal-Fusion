@@ -1,0 +1,22 @@
+# Verified Compatible ML, Imaging, Explainability & PDF Dependencies (Python 3.11 Windows CPU)
+# PyTorch CPU installation command:
+#   pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1 torchvision==0.20.1
+
+torch==2.5.1
+torchvision==0.20.1
+numpy==1.26.4
+pandas==2.2.3
+scikit-learn==1.5.2
+scipy==1.14.1
+opencv-python-headless==4.10.0.84
+Pillow>=10.4.0
+matplotlib==3.9.2
+reportlab==4.2.5
+tifffile==2024.9.20
+
+# Optional extras (install when needed):
+# shap>=0.46.0
+# albumentations>=1.4.0
+# openslide-python>=1.3.1
+# openslide-bin>=4.0.0
+# tiatoolbox>=1.5.0

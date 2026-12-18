@@ -1,0 +1,30 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: histopathology-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - ENVIRONMENT=production
+      - DEBUG=false
+      - CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080
+      - DATA_DIR=/app/data
+      - MODELS_DIR=/app/models
+      - REPORTS_DIR=/app/reports
+      - DATABASE_URL=sqlite:////app/data/histopathology.db
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models
+      - ./reports:/app/reports
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: histopathology-frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
