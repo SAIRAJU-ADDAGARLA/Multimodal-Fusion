@@ -57,6 +57,22 @@ def _select_checkpoint(multimodal: bool) -> dict[str, Any] | None:
     return None
 
 
+def _select_extra_task_checkpoints(multimodal: bool, already_covered: set[str], exclude_paths: set[str]) -> dict[str, dict[str, Any]]:
+    """Find specialized trained checkpoints covering tasks not present in the primary checkpoint."""
+    ckpts = discover_checkpoints(settings.models_path)
+    found: dict[str, dict[str, Any]] = {}
+    for c in ckpts:
+        if not c.get("is_trained") or c.get("path") in exclude_paths:
+            continue
+        if bool(c.get("multimodal")) != multimodal:
+            continue
+        tasks = c.get("trained_tasks") or []
+        for t in tasks:
+            if t not in already_covered and t not in found:
+                found[t] = c
+    return found
+
+
 def _probs_dict(logits_t, class_names: list[str]) -> tuple[str, float, dict[str, float]]:
     import torch
 
@@ -233,6 +249,61 @@ def execute_analysis_job(
                 model_name = mm_ckpt.get("model_name", "multimodal_cross_attention")
                 model_version = mm_ckpt.get("model_version", "v1.0.0")
 
+            # Route any missing tasks (e.g., Ki-67 from IHC4BC, PD-L1 from IGNITE, Grade from TCGA)
+            # to specialized trained checkpoints placed in models/
+            covered_tasks = {
+                t
+                for t, val in (
+                    ("cancer_grade", cancer_grade),
+                    ("her2", her2_status),
+                    ("ki67", ki67_status),
+                    ("pdl1", pdl1_status),
+                )
+                if val is not None
+            }
+            used_paths = {c["path"] for c in (mm_ckpt, he_ckpt) if c is not None}
+            extra_ckpts = _select_extra_task_checkpoints(has_both, covered_tasks, used_paths)
+            if not has_both and he_record is not None:
+                extra_ckpts.update(_select_extra_task_checkpoints(False, covered_tasks | set(extra_ckpts), used_paths))
+
+            for task_key, extra_c in extra_ckpts.items():
+                try:
+                    raw_ex = torch.load(extra_c["path"], map_location=device, weights_only=False)
+                    ex_meta = raw_ex.get("metadata", {})
+                    ex_cfg = TaskConfig.from_dict(ex_meta.get("task_config"))
+                    ex_bb = str(ex_meta.get("backbone", backbone))
+                    ex_dim = int(ex_meta.get("embed_dim", 256))
+                    if bool(extra_c.get("multimodal")) and ihc_record is not None:
+                        ihc_stack_ex, _ = _load_patch_stack("ihc", ihc_record.file_path)
+                        ex_model = MultimodalHistopathologyModel(
+                            backbone=ex_bb, embed_dim=ex_dim, pretrained=False, task_config=ex_cfg
+                        ).to(device)
+                        ex_model.load_state_dict(raw_ex["state_dict"])
+                        ex_model.eval()
+                        with torch.no_grad():
+                            ex_out = ex_model(he_stack, ihc_stack_ex, return_attention=False)
+                    else:
+                        ex_model = HEOnlyBaselineModel(
+                            backbone=ex_bb, embed_dim=ex_dim, pretrained=False, task_config=ex_cfg
+                        ).to(device)
+                        ex_model.load_state_dict(raw_ex["state_dict"])
+                        ex_model.eval()
+                        with torch.no_grad():
+                            ex_out = ex_model(he_stack)
+
+                    if task_key == "cancer_grade" and cancer_grade is None:
+                        cancer_grade, overall_conf, grade_probs = _probs_dict(
+                            ex_out["logits"]["cancer_grade"], ex_cfg.cancer_grade_classes
+                        )
+                    elif task_key == "her2" and her2_status is None:
+                        her2_status, her2_conf, _ = _probs_dict(ex_out["logits"]["her2"], ex_cfg.her2_classes)
+                    elif task_key == "ki67" and ki67_status is None:
+                        ki67_status, ki67_conf, _ = _probs_dict(ex_out["logits"]["ki67"], ex_cfg.ki67_classes)
+                    elif task_key == "pdl1" and pdl1_status is None:
+                        pdl1_status, pdl1_conf, _ = _probs_dict(ex_out["logits"]["pdl1"], ex_cfg.pdl1_classes)
+                except Exception as exc:
+                    logger.warning("Specialized checkpoint for task '%s' failed to load: %s", task_key, exc)
+
                 if generate_explainability:
                     analysis.progress = 85
                     analysis.current_step = "Generating Grad-CAM++, attention & SHAP visualizations"
@@ -312,8 +383,19 @@ def execute_analysis_job(
                         "multimodal_fusion": mm_ckpt is not None,
                         "reason": (
                             None
-                            if cancer_grade is not None
-                            else "Loaded BCI checkpoint is trained for HER2 (0/1+/2+/3+) only; Cancer Grade, Ki-67, and PD-L1 labels are not present in BCI."
+                            if (cancer_grade is not None and her2_status is not None and ki67_status is not None and pdl1_status is not None)
+                            else "Missing tasks have no trained checkpoint in models/ yet: "
+                            + ", ".join(
+                                label
+                                for label, present in (
+                                    ("Cancer Grade", cancer_grade is not None),
+                                    ("HER2", her2_status is not None),
+                                    ("Ki-67", ki67_status is not None),
+                                    ("PD-L1", pdl1_status is not None),
+                                )
+                                if not present
+                            )
+                            + ". Add trained checkpoints (e.g., IHC4BC for Ki-67, IGNITE for NSCLC PD-L1, TCGA-BRCA for Grade) to enable them automatically."
                         ),
                     }
                 ),

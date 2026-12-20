@@ -589,8 +589,17 @@ def get_models() -> ModelsResponse:
             "ml_architecture_implemented": True,
             "gradcam_plusplus_implemented": torch_ok,
             "cross_attention_implemented": torch_ok,
-            "trained_cancer_grading_model": any(
-                c.get("is_trained") and c.get("model_name") for c in checkpoints
+            "trained_cancer_grade_model": any(
+                c.get("is_trained") and ("cancer_grade" in (c.get("trained_tasks") or [])) for c in checkpoints
+            ),
+            "trained_her2_model": any(
+                c.get("is_trained") and ("her2" in (c.get("trained_tasks") or [])) for c in checkpoints
+            ),
+            "trained_ki67_model": any(
+                c.get("is_trained") and ("ki67" in (c.get("trained_tasks") or [])) for c in checkpoints
+            ),
+            "trained_pdl1_model": any(
+                c.get("is_trained") and ("pdl1" in (c.get("trained_tasks") or [])) for c in checkpoints
             ),
             "trained_multimodal_fusion_model": any(
                 c.get("is_trained") and c.get("multimodal") for c in checkpoints
