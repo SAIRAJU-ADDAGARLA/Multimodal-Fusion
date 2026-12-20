@@ -14,6 +14,26 @@ End-to-end academic final-year Computer Science Engineering research platform fo
 - **Scientific Honesty:** No fabricated metrics, labels, or predictions. Untrained models explicitly display `"Model not trained — prediction unavailable"`.
 - **Google Colab & Docker Ready:** Ready-to-run Jupyter notebooks (`notebooks/`), CLI training/evaluation scripts (`scripts/`), and `docker-compose.yml`.
 
+## Verified Held-Out Model Benchmarks (Real Public Datasets)
+
+All models use frozen ImageNet `ResNet50_Weights.DEFAULT` trunks with trainable projection, Cross-Attention Transformer (for multimodal fusion), and class-weighted heads. Every checkpoint passed raw-image vs cached-feature equivalence with `max_abs_diff = 0.000000`.
+
+| Model | Dataset | Task | Balanced Acc | Macro F1 | ROC-AUC | Cohen's Kappa | Fusion Cosine | R² |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `he_only_resnet50` (`v1.0.0`) | **BCI** | **HER2** (`0,1+,2+,3+`) | `0.5890` | `0.5859` | `0.8310` | `0.4174` | — | — |
+| `multimodal_cross_attention` (`v1.0.0`) | **BCI** | **HER2** (`0,1+,2+,3+`) | **`0.7591`** | **`0.7430`** | **`0.9334`** | **`0.6325`** | `0.8235` | `0.5519` |
+| `cancer_grade_he_resnet50` (`v1.0.0`) | **Agios Pavlos IDC** (Zenodo `834910`) | **Cancer Grade** (`1,2,3`) | `0.8857` | `0.8826` | `0.9690` | `0.8250` | — | — |
+| `ki67_ihc_resnet50` (`v1.0.0`) | **AHIHCI Breast** (Zenodo `21487212`) | **Ki-67** (`<30%`, `≥30%`) | `0.7188` | `0.6946` | `0.9805` | `0.4375` | — | — |
+| `pdl1_ihc_resnet50` (`v1.0.0`) | **IGNITE NSCLC** (Zenodo `15674785`) | **PD-L1 TPS** (`<1%`, `1–49%`, `≥50%`) | `0.6180` | `0.6144` | `0.8196` | `0.4755` | — | — |
+
+- **Multimodal vs H&E-Only Gain (BCI HER2):** **`+17.01 pp` / `+28.88% relative`** *(≥10% target met; fusion cosine `0.8235` is below the `>0.85` target on the 1,000-pair run)*.
+- **Honest Scientific Caveats:**
+  - Each target uses its own verified public cohort (not a single unified patient cohort).
+  - **BCI:** WSI-category HER2 labels (`Liu et al., 2022, arXiv:2204.11425`).
+  - **Agios Pavlos (Grade):** public filenames lack patient IDs (stratified image-level split).
+  - **AHIHCI (Ki-67):** strict patient-disjoint split, preliminary pilot cohort (`n = 11` patients).
+  - **IGNITE (PD-L1):** NSCLC lung cancer cohort (not validated for breast cancer).
+
 ## Quick Launch (Windows 11)
 Double-click **[run_project.bat](run_project.bat)** (or run `.\run_project.bat` from `histopathology-ai\`).
 - Frontend UI: `http://127.0.0.1:5173`
