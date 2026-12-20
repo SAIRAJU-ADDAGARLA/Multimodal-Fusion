@@ -15,9 +15,11 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
+import subprocess
 import zipfile
 from pathlib import Path
-from urllib.request import urlretrieve
+from urllib.request import urlopen, urlretrieve
 
 ZENODO_RECORD_ID = "15674785"
 BASE_URL = f"https://zenodo.org/records/{ZENODO_RECORD_ID}/files"
@@ -46,19 +48,35 @@ def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     targets = FILES_META + (FILES_IMAGES if args.download_images else [])
 
+    # Fetch exact expected file sizes from Zenodo API so partial downloads are detected & resumed
+    expected_sizes: dict[str, int] = {}
+    try:
+        meta = json.loads(urlopen(f"https://zenodo.org/api/records/{ZENODO_RECORD_ID}", timeout=20).read().decode("utf-8"))
+        for f in meta.get("files", []):
+            expected_sizes[f["key"]] = int(f["size"])
+    except Exception:
+        pass
+
     for fname in targets:
         dst = out_dir / fname
-        if dst.is_file() and dst.stat().st_size > 0:
-            print(f"[SKIP] Already downloaded: {dst.name}")
-            continue
-        url = f"{BASE_URL}/{fname}?download=1"
-        print(f"[DOWNLOAD] {fname} from Zenodo record {ZENODO_RECORD_ID}...")
-        urlretrieve(url, dst, reporthook=_progress)
-        print()
+        expected = expected_sizes.get(fname)
+        if dst.is_file() and expected and dst.stat().st_size == expected:
+            print(f"[SKIP] Verified complete download: {dst.name} ({expected / (1024*1024):.1f} MB)")
+        else:
+            url = f"{BASE_URL}/{fname}?download=1"
+            if dst.is_file() and expected and dst.stat().st_size < expected:
+                print(f"[RESUME] {fname} ({dst.stat().st_size / (1024*1024):.1f} / {expected / (1024*1024):.1f} MB)...")
+                subprocess.run(["curl", "-L", "-C", "-", "--retry", "5", "--retry-delay", "3", "-o", str(dst), url], check=True)
+            else:
+                print(f"[DOWNLOAD] {fname} from Zenodo record {ZENODO_RECORD_ID}...")
+                urlretrieve(url, dst, reporthook=_progress)
+                print()
         if fname.endswith(".zip"):
-            print(f"[EXTRACT] {fname}...")
-            with zipfile.ZipFile(dst, "r") as zf:
-                zf.extractall(out_dir / fname.replace(".zip", ""))
+            extract_dir = out_dir / fname.replace(".zip", "")
+            if not extract_dir.is_dir():
+                print(f"[EXTRACT] {fname}...")
+                with zipfile.ZipFile(dst, "r") as zf:
+                    zf.extractall(extract_dir)
 
     print(f"\n[OK] IGNITE files ready in: {out_dir}")
     print("[NOTE] IGNITE is an NSCLC (lung cancer) PD-L1 cohort — keep checkpoints separate from breast cancer (BCI/IHC4BC).")

@@ -57,14 +57,16 @@ def _select_checkpoint(multimodal: bool) -> dict[str, Any] | None:
     return None
 
 
-def _select_extra_task_checkpoints(multimodal: bool, already_covered: set[str], exclude_paths: set[str]) -> dict[str, dict[str, Any]]:
+def _select_extra_task_checkpoints(multimodal: bool, already_covered: set[str], exclude_paths: set[str], allow_ihc_only: bool = False) -> dict[str, dict[str, Any]]:
     """Find specialized trained checkpoints covering tasks not present in the primary checkpoint."""
     ckpts = discover_checkpoints(settings.models_path)
     found: dict[str, dict[str, Any]] = {}
     for c in ckpts:
         if not c.get("is_trained") or c.get("path") in exclude_paths:
             continue
-        if bool(c.get("multimodal")) != multimodal:
+        is_c_mm = bool(c.get("multimodal"))
+        c_mod = str(c.get("input_modality", "HE")).upper()
+        if not (is_c_mm == multimodal or (allow_ihc_only and not is_c_mm and c_mod == "IHC")):
             continue
         tasks = c.get("trained_tasks") or []
         for t in tasks:
@@ -262,9 +264,15 @@ def execute_analysis_job(
                 if val is not None
             }
             used_paths = {c["path"] for c in (mm_ckpt, he_ckpt) if c is not None}
-            extra_ckpts = _select_extra_task_checkpoints(has_both, covered_tasks, used_paths)
+            extra_ckpts = _select_extra_task_checkpoints(
+                has_both, covered_tasks, used_paths, allow_ihc_only=(ihc_record is not None)
+            )
             if not has_both and he_record is not None:
-                extra_ckpts.update(_select_extra_task_checkpoints(False, covered_tasks | set(extra_ckpts), used_paths))
+                extra_ckpts.update(
+                    _select_extra_task_checkpoints(
+                        False, covered_tasks | set(extra_ckpts), used_paths, allow_ihc_only=(ihc_record is not None)
+                    )
+                )
 
             for task_key, extra_c in extra_ckpts.items():
                 try:
@@ -273,6 +281,7 @@ def execute_analysis_job(
                     ex_cfg = TaskConfig.from_dict(ex_meta.get("task_config"))
                     ex_bb = str(ex_meta.get("backbone", backbone))
                     ex_dim = int(ex_meta.get("embed_dim", 256))
+                    ex_input_mod = str(ex_meta.get("input_modality", "HE")).upper()
                     if bool(extra_c.get("multimodal")) and ihc_record is not None:
                         ihc_stack_ex, _ = _load_patch_stack("ihc", ihc_record.file_path)
                         ex_model = MultimodalHistopathologyModel(
@@ -282,6 +291,15 @@ def execute_analysis_job(
                         ex_model.eval()
                         with torch.no_grad():
                             ex_out = ex_model(he_stack, ihc_stack_ex, return_attention=False)
+                    elif ex_input_mod == "IHC" and ihc_record is not None:
+                        ihc_stack_ex, _ = _load_patch_stack("ihc", ihc_record.file_path)
+                        ex_model = HEOnlyBaselineModel(
+                            backbone=ex_bb, embed_dim=ex_dim, pretrained=False, task_config=ex_cfg
+                        ).to(device)
+                        ex_model.load_state_dict(raw_ex["state_dict"])
+                        ex_model.eval()
+                        with torch.no_grad():
+                            ex_out = ex_model(ihc_stack_ex)
                     else:
                         ex_model = HEOnlyBaselineModel(
                             backbone=ex_bb, embed_dim=ex_dim, pretrained=False, task_config=ex_cfg

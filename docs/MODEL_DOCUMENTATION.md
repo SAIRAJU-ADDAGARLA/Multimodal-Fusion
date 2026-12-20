@@ -27,9 +27,17 @@
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | `he_only_resnet50` (`v1.0.0`) | HER2 (`0,1+,2+,3+`) | **`0.5890`** | **`0.5859`** | **`0.8310`** | **`0.4174`** | — | — |
 | `multimodal_cross_attention` (`v1.0.0`) | HER2 (`0,1+,2+,3+`) | **`0.7591`** | **`0.7430`** | **`0.9334`** | **`0.6325`** | **`0.8235`** | **`0.5519`** |
-| **Gain (Multimodal vs H&E-Only)** | — | **`+17.01 pp (+28.88% rel)`** | **`+15.71 pp (+26.81% rel)`** | **`+0.1024`** | **`+0.2151`** | *Target >0.85: not yet met* | — |
+| `pdl1_ihc_resnet50` (`v1.0.0`) | PD-L1 TPS (3-tier) | **`0.6180`** | **`0.6144`** | **`0.8196`** | **`0.4755`** | — | — |
+| **Gain (BCI Multimodal vs H&E-Only)** | HER2 | **`+17.01 pp (+28.88% rel)`** | **`+15.71 pp (+26.81% rel)`** | **`+0.1024`** | **`+0.2151`** | *Target >0.85: not yet met* | — |
+
+### Real IGNITE PD-L1 Model Details (`scripts/train_ignite_pdl1.py`)
+- **Dataset:** **IGNITE** (Zenodo `10.5281/zenodo.15674785`, CC BY-NC-SA 4.0) — MD5 verified (`1a8bf1f245d1c7c7405f8f869b04cacc`, `5,741,542,470` bytes).
+- **Labels:** Real clinical Tumor Proportion Score (TPS) computed directly from `845,509` pathologist cell annotations (`Negative (<1%)`: 114, `Low (1-49%)`: 59, `High (>=50%)`: 91; `80` zero-tumor ROIs excluded honestly).
+- **Splits:** Official patient-disjoint splits (`train=140`, `validation=43`, `test=81`). Zero patient overlap asserted.
+- **Bit-exact checkpoint check:** Max probability difference (cached vs raw PNG) = **`0.000000`**.
+- **Cohort separation notice:** IGNITE is an **NSCLC (lung cancer)** PD-L1 cohort, **not** breast cancer. Do not interpret lung PD-L1 outputs as validated for breast cancer slides.
 
 ### Honest Caveats
 - **BCI labels HER2 at the WSI category level**, not individual patch level (`BCI_dataset/README.txt`).
-- **Cancer Grade, Ki-67, and PD-L1** labels are **not** included in BCI; those heads remain transparently disabled (`trained_tasks: ["her2"]`) until trained on datasets supplying those ground-truth labels.
+- **Ki-67 and Cancer Grade** checkpoints are not trained yet (`Ki-67` requires **IHC4BC / MIST** download; `Cancer Grade` requires **TCGA-BRCA / CPTAC-BRCA**). Those heads remain transparently unavailable.
 - **Full-dataset / end-to-end fine-tuning:** Run `scripts/train_bci_fast.py --max-train 0 --max-test 0` (all `4,873` pairs) or `notebooks/02_colab_training.ipynb` on Google Colab T4 GPU to push fusion cosine similarity above `0.85`.

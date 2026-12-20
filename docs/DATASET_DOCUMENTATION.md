@@ -46,7 +46,8 @@ backend\.venv\Scripts\python.exe scripts/download_dataset_guide.py data/raw/mani
 
 ## 5. Downloaded IGNITE PD-L1 Metadata & Annotations (Verified)
 - **Source:** Zenodo `10.5281/zenodo.15674785` (CC BY-NC-SA 4.0, NSCLC lung cancer cohort — separate from breast cancer).
-- **Downloaded locally (~30 MB, images optional):** `data_overview.csv` (`887` ROIs), `he_label_map.json`, `annotations/annotations/` (`pdl1_annotations.json`, `nuclei_annotations.json`).
+- **Downloaded locally & MD5 verified (`1a8bf1f245d1c7c7405f8f869b04cacc`, `5.74 GB`):** `data_overview.csv`, `he_label_map.json`, `annotations/annotations/`, and `images/` (`1,300` extracted files).
+- **PD-L1 TPS manifest built (`data/raw/manifest_ignite_pdl1.csv`):** `264` tumor-bearing ROIs (`80` zero-tumor excluded): `Negative (<1%)`: `114`, `Low (1-49%)`: `59`, `High (>=50%)`: `91` (`train=140`, `val=43`, `test=81`, zero patient overlap).
 - **Exact audited counts:**
   - Stains: `H&E`: `408`, `PDL1_E1L3N`: `341`, `PDL1_SP263`: `75`, `PDL1_22C3`: `63`
   - Tasks: `he_tissue_segmentation`: `408`, `pdl1_detection`: `344` (`train=185`, `val=61`, `test=98`), `nuclei_detection`: `135`
@@ -60,5 +61,5 @@ backend\.venv\Scripts\python.exe scripts/download_dataset_guide.py data/raw/mani
 The backend (`inference_service.py` + `/api/models`) automatically routes each task to the appropriate trained checkpoint inside `models/` based on `metadata["trained_tasks"]`:
 - `her2` → `models/multimodal_resnet50_v1.0.0.pt` (trained on **BCI** — active)
 - `ki67` → drop any trained `trained_tasks: ["ki67"]` checkpoint (e.g., from **IHC4BC / MIST** via `scripts/prepare_ihc4bc_manifest.py` + `scripts/train_per_task.py --task ki67`)
-- `pdl1` → drop any trained `trained_tasks: ["pdl1"]` checkpoint (e.g., from **IGNITE** via `scripts/train_per_task.py --task pdl1`)
+- `pdl1` → `models/pdl1_ihc_resnet50_v1.0.0.pt` (trained on **IGNITE NSCLC** — active)
 - `cancer_grade` → drop any trained `trained_tasks: ["cancer_grade"]` checkpoint (e.g., from **TCGA-BRCA / CPTAC-BRCA**)
