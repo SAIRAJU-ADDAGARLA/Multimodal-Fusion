@@ -89,24 +89,49 @@ def main() -> None:
     if args.mode == "multimodal":
         df = df[df["ihc_path"].notna()].reset_index(drop=True)
 
-    train_df, val_df, test_df = split_manifest_by_patient(df, seed=args.seed)
+    # Preserve official dataset train/test split when provided (e.g., BCI), while splitting train->val cleanly
+    if "split" in df.columns and set(df["split"].dropna().astype(str).str.lower()).issuperset({"train", "test"}):
+        df_train_all = df[df["split"].astype(str).str.lower() == "train"].reset_index(drop=True)
+        test_df = df[df["split"].astype(str).str.lower() == "test"].reset_index(drop=True)
+        train_df, val_df, extra_df = split_manifest_by_patient(df_train_all, val_size=0.15, test_size=0.01, seed=args.seed)
+        train_df = pd.concat([train_df, extra_df], ignore_index=True)
+        print(f"[INFO] Using official `split` column: train={len(train_df)}, val={len(val_df)}, test={len(test_df)}")
+    else:
+        train_df, val_df, test_df = split_manifest_by_patient(df, seed=args.seed)
+
+    # Automatically build deterministic label maps from manifest string values (e.g., HER2: 0, 1+, 2+, 3+)
+    label_maps: dict[str, dict[str, int]] = {}
+    task_cfg = TaskConfig()
+    for col, attr in (
+        ("cancer_grade", "cancer_grade_classes"),
+        ("her2", "her2_classes"),
+        ("ki67", "ki67_classes"),
+        ("pdl1", "pdl1_classes"),
+    ):
+        if col in df.columns:
+            uniq = sorted(df[col].dropna().astype(str).str.strip().unique().tolist())
+            uniq = [u for u in uniq if u != ""]
+            if uniq:
+                label_maps[col] = {label: i for i, label in enumerate(uniq)}
+                setattr(task_cfg, attr, uniq)
+                print(f"[INFO] Detected {col} classes: {uniq}")
+
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     train_df.to_csv(out_dir / f"{args.mode}_split_train.csv", index=False)
     val_df.to_csv(out_dir / f"{args.mode}_split_val.csv", index=False)
     test_df.to_csv(out_dir / f"{args.mode}_split_test.csv", index=False)
+    (out_dir / f"{args.mode}_label_maps_{args.version}.json").write_text(json.dumps(label_maps, indent=2), encoding="utf-8")
 
     DatasetCls, _ = get_paired_dataset_class()
     root_dir = Path(args.manifest).parent
     is_mm = args.mode == "multimodal"
 
-    train_ds = DatasetCls(train_df, root_dir=root_dir, augment=True, require_ihc=is_mm)
-    val_ds = DatasetCls(val_df, root_dir=root_dir, augment=False, require_ihc=is_mm)
+    train_ds = DatasetCls(train_df, root_dir=root_dir, augment=True, label_maps=label_maps, require_ihc=is_mm)
+    val_ds = DatasetCls(val_df, root_dir=root_dir, augment=False, label_maps=label_maps, require_ihc=is_mm)
 
     train_loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True, num_workers=0)
     val_loader = DataLoader(val_ds, batch_size=args.batch_size, shuffle=False, num_workers=0)
-
-    task_cfg = TaskConfig()
     if is_mm:
         model = MultimodalHistopathologyModel(backbone=args.backbone, pretrained=args.pretrained, task_config=task_cfg)
         ckpt_name = f"multimodal_{args.backbone}_{args.version}.pt"
