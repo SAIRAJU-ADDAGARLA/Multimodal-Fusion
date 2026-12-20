@@ -30,6 +30,18 @@ class TaskConfig:
             "pdl1": list(self.pdl1_classes),
         }
 
+    @classmethod
+    def from_dict(cls, data: dict[str, list[str]] | None) -> "TaskConfig":
+        if not data:
+            return cls()
+        defaults = cls()
+        return cls(
+            cancer_grade_classes=list(data.get("cancer_grade", defaults.cancer_grade_classes)),
+            her2_classes=list(data.get("her2", defaults.her2_classes)),
+            ki67_classes=list(data.get("ki67", defaults.ki67_classes)),
+            pdl1_classes=list(data.get("pdl1", defaults.pdl1_classes)),
+        )
+
 
 def _make_head(embed_dim: int, num_classes: int, dropout: float = 0.2) -> nn.Module:
     return nn.Sequential(
@@ -52,6 +64,8 @@ class HEOnlyBaselineModel(nn.Module):
     ) -> None:
         super().__init__()
         self.task_config = task_config or TaskConfig()
+        self.backbone_name = backbone.lower()
+        self.embed_dim = embed_dim
         self.encoder = HistopathologyEncoder(backbone=backbone, embed_dim=embed_dim, pretrained=pretrained)
         self.attn_pool = nn.Sequential(nn.Linear(embed_dim, 64), nn.Tanh(), nn.Linear(64, 1))
         self.cancer_grade_head = _make_head(embed_dim, len(self.task_config.cancer_grade_classes))
@@ -95,6 +109,8 @@ class MultimodalHistopathologyModel(nn.Module):
     ) -> None:
         super().__init__()
         self.task_config = task_config or TaskConfig()
+        self.backbone_name = backbone.lower()
+        self.embed_dim = embed_dim
         self.he_encoder = HistopathologyEncoder(backbone=backbone, embed_dim=embed_dim, pretrained=pretrained)
         self.ihc_encoder = HistopathologyEncoder(backbone=backbone, embed_dim=embed_dim, pretrained=pretrained)
         self.fusion = MultimodalCrossAttentionFusion(

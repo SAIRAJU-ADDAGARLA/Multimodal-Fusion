@@ -5,7 +5,7 @@ All automated backend, ML pipeline, explainability, PDF report, frontend TypeScr
 
 ## 1. Backend & ML Test Suite (`pytest -v`)
 Command: `backend\.venv\Scripts\python.exe -m pytest -v`  
-Result: **7 passed, 15 warnings (25.96s)**
+Result: **9 passed, 15 warnings (76.40s)**
 
 | Test | Scope | Result |
 | :--- | :--- | :---: |
@@ -16,10 +16,13 @@ Result: **7 passed, 15 warnings (25.96s)**
 | `tests/test_full_pipeline.py::test_pytorch_models_fusion_and_xai` | H&E baseline, Multimodal Cross-Attention, missing-IHC error, Grad-CAM++, Gradient×Input | PASS |
 | `tests/test_full_pipeline.py::test_evaluation_metrics_math` | Balanced Acc, F1, ROC-AUC, Cohen's Kappa, CM, R², cosine similarity, relative improvement | PASS |
 | `tests/test_full_pipeline.py::test_end_to_end_api_workflow` | Upload → Preprocess → Analyze → Results → History → `%PDF` Report → Delete | PASS |
+| `tests/test_full_pipeline.py::test_checkpoint_roundtrip_and_1epoch_training` | 1-epoch `train_model` loop, checkpoint save/reload with custom `TaskConfig` & `embed_dim` | PASS |
+| `tests/test_full_pipeline.py::test_api_validation_and_error_handling` | Invalid extension (`400`), unknown ID (`404`), path-traversal rejection | PASS |
 
 ## 2. Frontend Checks
 - `npm run typecheck` (`tsc --noEmit`): **PASS (0 errors)**
-- `npm run build` (`vite build`): **PASS (2010 modules, `dist/assets/index-CX9bAU5F.js` 659.30 kB)**
+- `npm run build` (`vite build`): **PASS (2010 modules, code-split `index` ~94.55 kB + `icons` ~23.09 kB + `charts` ~543.81 kB)**
+- CLI script syntax check (`py_compile` across `scripts/*.py`): **PASS**
 
 ## 3. Live Server Endpoint Probes
 - `GET /api/health` → `status=ok`, `db=True`, `torch=True`, `device=cpu`

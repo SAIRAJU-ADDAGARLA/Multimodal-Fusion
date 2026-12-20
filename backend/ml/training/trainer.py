@@ -143,6 +143,8 @@ def train_model(
                     "model_version": config.model_version,
                     "dataset_name": config.dataset_name,
                     "multimodal": config.multimodal,
+                    "backbone": getattr(model, "backbone_name", "resnet50"),
+                    "embed_dim": int(getattr(model, "embed_dim", 256)),
                     "task_config": model.task_config.to_dict(),
                     "best_val_loss": round(best_val_loss, 5),
                     "val_metrics": val_stats.get("metrics", {}),

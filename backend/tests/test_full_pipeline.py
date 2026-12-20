@@ -220,3 +220,90 @@ def test_end_to_end_api_workflow() -> None:
         # 9. Clean up test case from DB & storage
         d = client.delete(f"/api/analysis/{aid}")
         assert d.status_code == 200
+
+
+def test_checkpoint_roundtrip_and_1epoch_training(tmp_path: Path) -> None:
+    from torch.utils.data import DataLoader, TensorDataset
+
+    from ml.classifiers.models import load_checkpoint_metadata
+    from ml.training.trainer import TrainConfig, train_model
+
+    class _DictDataset(torch.utils.data.Dataset):
+        def __init__(self) -> None:
+            self.he = torch.randn(4, 3, 64, 64)
+            self.ihc = torch.randn(4, 3, 64, 64)
+
+        def __len__(self) -> int:
+            return 4
+
+        def __getitem__(self, idx: int):
+            return {
+                "he": self.he[idx],
+                "ihc": self.ihc[idx],
+                "labels": {
+                    "cancer_grade": torch.tensor(idx % 3, dtype=torch.long),
+                    "her2": torch.tensor(idx % 4, dtype=torch.long),
+                    "ki67": torch.tensor(-100, dtype=torch.long),
+                    "pdl1": torch.tensor(-100, dtype=torch.long),
+                },
+            }
+
+    custom_cfg = TaskConfig(
+        cancer_grade_classes=["G1", "G2", "G3"],
+        her2_classes=["0", "1+", "2+", "3+"],
+    )
+    model = MultimodalHistopathologyModel(
+        backbone="resnet50", embed_dim=64, num_heads=4, num_layers=1, pretrained=False, task_config=custom_cfg
+    )
+    ds = _DictDataset()
+    loader = DataLoader(ds, batch_size=2, shuffle=False)
+    ckpt_file = tmp_path / "smoke_mm.pt"
+    hist_file = tmp_path / "smoke_hist.json"
+
+    summary = train_model(
+        model,
+        loader,
+        loader,
+        TrainConfig(
+            epochs=1,
+            checkpoint_path=str(ckpt_file),
+            history_path=str(hist_file),
+            model_name="smoke_test_mm",
+            model_version="v0.0.1-test",
+            dataset_name="synthetic_unit_test",
+            multimodal=True,
+        ),
+    )
+    assert summary["epochs_completed"] == 1
+    assert ckpt_file.is_file()
+    assert hist_file.is_file()
+
+    meta = load_checkpoint_metadata(ckpt_file)
+    assert meta["is_trained"] is True
+    assert meta["backbone"] == "resnet50"
+    assert meta["embed_dim"] == 64
+    reloaded_cfg = TaskConfig.from_dict(meta["task_config"])
+    assert reloaded_cfg.her2_classes == ["0", "1+", "2+", "3+"]
+
+    # Ensure TensorDataset import stays clean for future checks
+    _ = TensorDataset
+
+
+def test_api_validation_and_error_handling() -> None:
+    with TestClient(app) as client:
+        # Unsupported file extension rejected
+        bad = client.post(
+            "/api/upload",
+            files={"he_file": ("malware.exe", b"abc", "application/octet-stream")},
+        )
+        assert bad.status_code == 400
+
+        # Unknown analysis ID returns 404
+        assert client.get("/api/results/an_doesnotexist").status_code == 404
+        assert client.get("/api/report/an_doesnotexist").status_code == 404
+        assert client.post("/api/preprocess", json={"analysis_id": "an_doesnotexist"}).status_code == 404
+
+        # Path traversal attempt rejected
+        trav = client.get("/api/files/an_doesnotexist/raw/..%2F..%2F.env")
+        assert trav.status_code in (400, 404)
+

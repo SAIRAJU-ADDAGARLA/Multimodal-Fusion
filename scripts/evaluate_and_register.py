@@ -34,12 +34,18 @@ def main() -> None:
     ckpt = torch.load(args.checkpoint, map_location=device, weights_only=False)
     meta = ckpt.get("metadata", {})
     is_mm = bool(meta.get("multimodal", True))
-    task_cfg = TaskConfig()
+    task_cfg = TaskConfig.from_dict(meta.get("task_config"))
+    backbone = str(meta.get("backbone", "resnet50"))
+    embed_dim = int(meta.get("embed_dim", 256))
 
     if is_mm:
-        model = MultimodalHistopathologyModel(pretrained=False, task_config=task_cfg).to(device)
+        model = MultimodalHistopathologyModel(
+            backbone=backbone, embed_dim=embed_dim, pretrained=False, task_config=task_cfg
+        ).to(device)
     else:
-        model = HEOnlyBaselineModel(pretrained=False, task_config=task_cfg).to(device)
+        model = HEOnlyBaselineModel(
+            backbone=backbone, embed_dim=embed_dim, pretrained=False, task_config=task_cfg
+        ).to(device)
     model.load_state_dict(ckpt["state_dict"])
 
     df_test = pd.read_csv(args.test_csv)

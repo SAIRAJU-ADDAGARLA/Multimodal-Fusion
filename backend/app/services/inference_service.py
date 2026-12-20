@@ -180,13 +180,19 @@ def execute_analysis_job(
 
             if he_ckpt is not None:
                 raw_ckpt = torch.load(he_ckpt["path"], map_location=device, weights_only=False)
-                he_model = HEOnlyBaselineModel(backbone=backbone, pretrained=False, task_config=task_cfg).to(device)
+                ckpt_meta = raw_ckpt.get("metadata", {})
+                he_task_cfg = TaskConfig.from_dict(ckpt_meta.get("task_config"))
+                he_backbone = str(ckpt_meta.get("backbone", backbone))
+                he_embed_dim = int(ckpt_meta.get("embed_dim", 256))
+                he_model = HEOnlyBaselineModel(
+                    backbone=he_backbone, embed_dim=he_embed_dim, pretrained=False, task_config=he_task_cfg
+                ).to(device)
                 he_model.load_state_dict(raw_ckpt["state_dict"])
                 he_model.eval()
                 with torch.no_grad():
                     out_he = he_model(he_stack)
                 he_only_grade, he_conf, he_only_probs = _probs_dict(
-                    out_he["logits"]["cancer_grade"], task_cfg.cancer_grade_classes
+                    out_he["logits"]["cancer_grade"], he_task_cfg.cancer_grade_classes
                 )
                 model_name = he_ckpt.get("model_name", "he_only_resnet50")
                 model_version = he_ckpt.get("model_version", "v1.0.0")
@@ -196,8 +202,12 @@ def execute_analysis_job(
             if mm_ckpt is not None and ihc_record is not None:
                 ihc_stack, ihc_vis = _load_patch_stack("ihc", ihc_record.file_path)
                 raw_mm = torch.load(mm_ckpt["path"], map_location=device, weights_only=False)
+                mm_meta = raw_mm.get("metadata", {})
+                mm_task_cfg = TaskConfig.from_dict(mm_meta.get("task_config"))
+                mm_backbone = str(mm_meta.get("backbone", backbone))
+                mm_embed_dim = int(mm_meta.get("embed_dim", 256))
                 mm_model = MultimodalHistopathologyModel(
-                    backbone=backbone, pretrained=False, task_config=task_cfg
+                    backbone=mm_backbone, embed_dim=mm_embed_dim, pretrained=False, task_config=mm_task_cfg
                 ).to(device)
                 mm_model.load_state_dict(raw_mm["state_dict"])
                 mm_model.eval()
@@ -205,11 +215,11 @@ def execute_analysis_job(
                     out_mm = mm_model(he_stack, ihc_stack, return_attention=True)
 
                 cancer_grade, overall_conf, grade_probs = _probs_dict(
-                    out_mm["logits"]["cancer_grade"], task_cfg.cancer_grade_classes
+                    out_mm["logits"]["cancer_grade"], mm_task_cfg.cancer_grade_classes
                 )
-                her2_status, her2_conf, _ = _probs_dict(out_mm["logits"]["her2"], task_cfg.her2_classes)
-                ki67_status, ki67_conf, _ = _probs_dict(out_mm["logits"]["ki67"], task_cfg.ki67_classes)
-                pdl1_status, pdl1_conf, _ = _probs_dict(out_mm["logits"]["pdl1"], task_cfg.pdl1_classes)
+                her2_status, her2_conf, _ = _probs_dict(out_mm["logits"]["her2"], mm_task_cfg.her2_classes)
+                ki67_status, ki67_conf, _ = _probs_dict(out_mm["logits"]["ki67"], mm_task_cfg.ki67_classes)
+                pdl1_status, pdl1_conf, _ = _probs_dict(out_mm["logits"]["pdl1"], mm_task_cfg.pdl1_classes)
                 cos_sim = round(float(out_mm["cosine_similarity"].mean().item()), 4)
                 model_name = mm_ckpt.get("model_name", "multimodal_cross_attention")
                 model_version = mm_ckpt.get("model_version", "v1.0.0")

@@ -104,18 +104,58 @@ export function EvaluationPage() {
               </div>
 
               {m.training_history && m.training_history.length > 0 && (
-                <div className="h-56">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={m.training_history}>
-                      <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
-                      <XAxis dataKey="epoch" tick={{ fontSize: 11 }} />
-                      <YAxis tick={{ fontSize: 11 }} />
-                      <Tooltip />
-                      <Legend />
-                      <Line type="monotone" dataKey="train_loss" stroke="#0f2942" strokeWidth={2} />
-                      <Line type="monotone" dataKey="val_loss" stroke="#0d9488" strokeWidth={2} />
-                    </LineChart>
-                  </ResponsiveContainer>
+                <div className="grid gap-4 lg:grid-cols-2">
+                  <div className="h-56">
+                    <p className="mb-1 text-xs font-medium text-muted-foreground">Training vs Validation Loss</p>
+                    <ResponsiveContainer width="100%" height="90%">
+                      <LineChart data={m.training_history}>
+                        <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+                        <XAxis dataKey="epoch" tick={{ fontSize: 11 }} />
+                        <YAxis tick={{ fontSize: 11 }} />
+                        <Tooltip />
+                        <Legend />
+                        <Line type="monotone" dataKey="train_loss" stroke="#0f2942" strokeWidth={2} />
+                        <Line type="monotone" dataKey="val_loss" stroke="#0d9488" strokeWidth={2} />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                  {m.training_history.some((ep) => typeof ep.val_balanced_accuracy === 'number') && (
+                    <div className="h-56">
+                      <p className="mb-1 text-xs font-medium text-muted-foreground">Validation Balanced Accuracy</p>
+                      <ResponsiveContainer width="100%" height="90%">
+                        <LineChart data={m.training_history}>
+                          <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+                          <XAxis dataKey="epoch" tick={{ fontSize: 11 }} />
+                          <YAxis domain={[0, 1]} tick={{ fontSize: 11 }} />
+                          <Tooltip />
+                          <Legend />
+                          <Line type="monotone" dataKey="val_balanced_accuracy" name="Val Balanced Acc" stroke="#0d9488" strokeWidth={2} />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {m.roc_curves && m.roc_curves.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-xs font-medium text-muted-foreground">ROC Curves (One-vs-Rest / Binary)</p>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    {m.roc_curves.map((curve) => (
+                      <div key={curve.class_name} className="h-48 rounded-xl border border-border bg-muted/20 p-2">
+                        <p className="mb-1 text-[11px] font-semibold text-navy dark:text-white">{curve.class_name}</p>
+                        <ResponsiveContainer width="100%" height="88%">
+                          <LineChart data={curve.points}>
+                            <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+                            <XAxis dataKey="fpr" type="number" domain={[0, 1]} tick={{ fontSize: 10 }} />
+                            <YAxis dataKey="tpr" type="number" domain={[0, 1]} tick={{ fontSize: 10 }} />
+                            <Tooltip />
+                            <Line type="monotone" dataKey="tpr" stroke="#0d9488" strokeWidth={2} dot={false} />
+                          </LineChart>
+                        </ResponsiveContainer>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 

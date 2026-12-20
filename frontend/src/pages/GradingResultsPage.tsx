@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Activity, ShieldAlert } from 'lucide-react';
 import { AlertBox, Badge, Button, Card, EmptyState, PageHeader } from '@/components/ui';
 import { fetchResults } from '@/services/api';
@@ -35,7 +35,10 @@ export function GradingResultsPage({
   const probData = pred.grade_probabilities
     ? Object.entries(pred.grade_probabilities).map(([grade, prob]) => ({
         grade,
-        probability: Number((prob * 100).toFixed(1)),
+        multimodal: Number((prob * 100).toFixed(1)),
+        he_only: pred.he_only_probabilities?.[grade] !== undefined
+          ? Number((pred.he_only_probabilities[grade] * 100).toFixed(1))
+          : undefined,
       }))
     : [];
 
@@ -96,7 +99,11 @@ export function GradingResultsPage({
                 <XAxis dataKey="grade" tick={{ fontSize: 12 }} />
                 <YAxis domain={[0, 100]} tick={{ fontSize: 12 }} />
                 <Tooltip />
-                <Bar dataKey="probability" fill="#0d9488" radius={[8, 8, 0, 0]} />
+                <Legend />
+                {probData.some((d) => d.he_only !== undefined) && (
+                  <Bar dataKey="he_only" name="H&E-Only (%)" fill="#0f2942" radius={[8, 8, 0, 0]} />
+                )}
+                <Bar dataKey="multimodal" name="Multimodal (%)" fill="#0d9488" radius={[8, 8, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
