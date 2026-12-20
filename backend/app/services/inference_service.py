@@ -184,6 +184,7 @@ def execute_analysis_job(
                 he_task_cfg = TaskConfig.from_dict(ckpt_meta.get("task_config"))
                 he_backbone = str(ckpt_meta.get("backbone", backbone))
                 he_embed_dim = int(ckpt_meta.get("embed_dim", 256))
+                he_trained_tasks = set(ckpt_meta.get("trained_tasks") or ["cancer_grade", "her2", "ki67", "pdl1"])
                 he_model = HEOnlyBaselineModel(
                     backbone=he_backbone, embed_dim=he_embed_dim, pretrained=False, task_config=he_task_cfg
                 ).to(device)
@@ -191,13 +192,16 @@ def execute_analysis_job(
                 he_model.eval()
                 with torch.no_grad():
                     out_he = he_model(he_stack)
-                he_only_grade, he_conf, he_only_probs = _probs_dict(
-                    out_he["logits"]["cancer_grade"], he_task_cfg.cancer_grade_classes
-                )
+                if "cancer_grade" in he_trained_tasks:
+                    he_only_grade, he_conf, he_only_probs = _probs_dict(
+                        out_he["logits"]["cancer_grade"], he_task_cfg.cancer_grade_classes
+                    )
+                    if mm_ckpt is None:
+                        cancer_grade, overall_conf, grade_probs = he_only_grade, he_conf, he_only_probs
+                if "her2" in he_trained_tasks and mm_ckpt is None:
+                    her2_status, her2_conf, _ = _probs_dict(out_he["logits"]["her2"], he_task_cfg.her2_classes)
                 model_name = he_ckpt.get("model_name", "he_only_resnet50")
                 model_version = he_ckpt.get("model_version", "v1.0.0")
-                if mm_ckpt is None:
-                    cancer_grade, overall_conf, grade_probs = he_only_grade, he_conf, he_only_probs
 
             if mm_ckpt is not None and ihc_record is not None:
                 ihc_stack, ihc_vis = _load_patch_stack("ihc", ihc_record.file_path)
@@ -206,6 +210,7 @@ def execute_analysis_job(
                 mm_task_cfg = TaskConfig.from_dict(mm_meta.get("task_config"))
                 mm_backbone = str(mm_meta.get("backbone", backbone))
                 mm_embed_dim = int(mm_meta.get("embed_dim", 256))
+                mm_trained_tasks = set(mm_meta.get("trained_tasks") or ["cancer_grade", "her2", "ki67", "pdl1"])
                 mm_model = MultimodalHistopathologyModel(
                     backbone=mm_backbone, embed_dim=mm_embed_dim, pretrained=False, task_config=mm_task_cfg
                 ).to(device)
@@ -214,12 +219,16 @@ def execute_analysis_job(
                 with torch.no_grad():
                     out_mm = mm_model(he_stack, ihc_stack, return_attention=True)
 
-                cancer_grade, overall_conf, grade_probs = _probs_dict(
-                    out_mm["logits"]["cancer_grade"], mm_task_cfg.cancer_grade_classes
-                )
-                her2_status, her2_conf, _ = _probs_dict(out_mm["logits"]["her2"], mm_task_cfg.her2_classes)
-                ki67_status, ki67_conf, _ = _probs_dict(out_mm["logits"]["ki67"], mm_task_cfg.ki67_classes)
-                pdl1_status, pdl1_conf, _ = _probs_dict(out_mm["logits"]["pdl1"], mm_task_cfg.pdl1_classes)
+                if "cancer_grade" in mm_trained_tasks:
+                    cancer_grade, overall_conf, grade_probs = _probs_dict(
+                        out_mm["logits"]["cancer_grade"], mm_task_cfg.cancer_grade_classes
+                    )
+                if "her2" in mm_trained_tasks:
+                    her2_status, her2_conf, _ = _probs_dict(out_mm["logits"]["her2"], mm_task_cfg.her2_classes)
+                if "ki67" in mm_trained_tasks:
+                    ki67_status, ki67_conf, _ = _probs_dict(out_mm["logits"]["ki67"], mm_task_cfg.ki67_classes)
+                if "pdl1" in mm_trained_tasks:
+                    pdl1_status, pdl1_conf, _ = _probs_dict(out_mm["logits"]["pdl1"], mm_task_cfg.pdl1_classes)
                 cos_sim = round(float(out_mm["cosine_similarity"].mean().item()), 4)
                 model_name = mm_ckpt.get("model_name", "multimodal_cross_attention")
                 model_version = mm_ckpt.get("model_version", "v1.0.0")
@@ -233,7 +242,11 @@ def execute_analysis_job(
                             mm_model.he_encoder.features,
                             mm_model.he_encoder.target_layer,
                             he_stack[:, 0],
-                            lambda x: mm_model.cancer_grade_head(mm_model.he_encoder(x)).max(),
+                            lambda x: (
+                                mm_model.her2_head(mm_model.he_encoder(x)).max()
+                                if "her2" in mm_trained_tasks and "cancer_grade" not in mm_trained_tasks
+                                else mm_model.cancer_grade_head(mm_model.he_encoder(x)).max()
+                            ),
                         )
                         p_he = overlay_heatmap_on_image(he_vis, he_cam, xai_dir / "he_gradcam.png")
                         artifacts["he_gradcam"] = f"/api/files/{analysis_id}/xai/{p_he.name}"
@@ -261,8 +274,8 @@ def execute_analysis_job(
 
                     shap_summary = compute_shap_or_gradient_attributions(
                         out_mm["embeddings"]["fused"].detach().cpu().numpy(),
-                        mm_model.cancer_grade_head,
-                        target_class=int(np.argmax(list(grade_probs.values()))),
+                        mm_model.her2_head if "her2" in mm_trained_tasks and "cancer_grade" not in mm_trained_tasks else mm_model.cancer_grade_head,
+                        target_class=int(np.argmax(list(grade_probs.values()))) if grade_probs else 0,
                     )
                     p_shap = save_feature_importance_chart(
                         [f["feature"] for f in shap_summary["top_features"]],
@@ -297,7 +310,11 @@ def execute_analysis_job(
                         "ki67": ki67_status is not None,
                         "pdl1": pdl1_status is not None,
                         "multimodal_fusion": mm_ckpt is not None,
-                        "reason": None,
+                        "reason": (
+                            None
+                            if cancer_grade is not None
+                            else "Loaded BCI checkpoint is trained for HER2 (0/1+/2+/3+) only; Cancer Grade, Ki-67, and PD-L1 labels are not present in BCI."
+                        ),
                     }
                 ),
                 explainability_json=json.dumps(
@@ -309,7 +326,10 @@ def execute_analysis_job(
                         "disclaimer": "Model attention highlights regions influencing predictions; it is not a validated biological explanation.",
                     }
                 ),
-                notes="Predictions computed from trained PyTorch checkpoint.",
+                notes=(
+                    "Predictions computed from trained PyTorch checkpoint. "
+                    "Only heads with verified training labels in the checkpoint (`trained_tasks`) are emitted."
+                ),
             )
             db.add(pred)
             analysis.model_version = model_version

@@ -28,4 +28,18 @@ Run verification before training:
 ```powershell
 backend\.venv\Scripts\python.exe scripts/download_dataset_guide.py data/raw/manifest.csv
 ```
-Checks performed: missing files, SHA-256 duplicate hashes, paired row count, label distributions, and strict patient-level splitting.
+## 4. Extracted Local Dataset: BCI (Verified)
+- **Source:** Official academic release from CVSM Group, BUPT (`Liu et al., 2022, arXiv:2204.11425`)
+- **Verified count:** `4,873` paired H&E + HER2 IHC RGB PNGs (`1024×1024`), `3,896` official train + `977` official test (`0` missing, `0` duplicate SHA-256 hashes).
+- **Class distribution (`HER2`):** `0`: 240 (`train=202`, `test=38`), `1+`: 1,154 (`train=919`, `test=235`), `2+`: 2,143 (`train=1,697`, `test=446`), `3+`: 1,336 (`train=1,078`, `test=258`).
+- **Important README caveat:** *"the HER2 level represents which category of WSI the image came from, not the image itself."*
+- **License:** Non-commercial academic research/teaching/publications only; cite Liu et al. (2022).
+- **Citation:**
+  ```bibtex
+  @article{liu2022bci,
+    title={BCI: Breast Cancer Immunohistochemical Image Generation through Pyramid Pix2pix},
+    author={Liu, Shengjie and Zhu, Chuang and Xu, Feng and Jia, Xinyu and Shi, Zhongyue and Jin, Mulan},
+    journal={arXiv preprint arXiv:2204.11425},
+    year={2022}
+  }
+  ```

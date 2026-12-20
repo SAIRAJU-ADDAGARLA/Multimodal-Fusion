@@ -17,6 +17,19 @@
 - Regularization & reproducibility: Early stopping (`patience=5`), deterministic seeds (`seed=42`).
 - Checkpointing: Saves `state_dict`, `optimizer_state_dict`, `epoch`, `is_trained=True`, and metadata (`model_name`, `model_version`, `dataset_name`, `multimodal`, `task_config`, `val_metrics`, `alignment`).
 
-## 3. Current Training Status
-- **Architecture implemented & verified:** Yes (unit tests pass for forward/backward, Grad-CAM++, and SHAP-compatible attributions).
-- **Trained on real histopathology dataset:** **No** — local machine is CPU-only and no public dataset archive has been downloaded yet. Use `notebooks/02_colab_training.ipynb` on Google Colab GPU to train real checkpoints and place them in `models/`.
+## 3. Current Training Status (Real BCI Dataset Results)
+- **Dataset used:** **BCI** (Liu et al., 2022, `arXiv:2204.11425`) — verified `4,873` paired H&E + HER2 IHC images (`0` missing, `0` duplicate SHA-256 hashes).
+- **Training mode (`scripts/train_bci_fast.py`):** Frozen ImageNet `ResNet50_Weights.DEFAULT` convolutional trunk + trainable projection heads, 2-layer bidirectional `MultimodalCrossAttentionFusion`, and class-weighted `HER2` classifier head (`train=850`, `val=150`, official held-out `test=300`, keeping all rare class `0` test samples).
+- **Bit-exact checkpoint verification:** Cached-feature vs raw-PNG reloaded `.pt` checkpoint max probability diff = **`0.000000`**.
+- **Checkpoints saved locally (gitignored):** `models/he_only_resnet50_v1.0.0.pt`, `models/multimodal_resnet50_v1.0.0.pt` (`trained_tasks: ["her2"]`).
+
+| Model | Task | Balanced Acc | Macro F1 | ROC-AUC (OvR) | Cohen's Kappa | Fusion Cosine | Embedding R² |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `he_only_resnet50` (`v1.0.0`) | HER2 (`0,1+,2+,3+`) | **`0.5890`** | **`0.5859`** | **`0.8310`** | **`0.4174`** | — | — |
+| `multimodal_cross_attention` (`v1.0.0`) | HER2 (`0,1+,2+,3+`) | **`0.7591`** | **`0.7430`** | **`0.9334`** | **`0.6325`** | **`0.8235`** | **`0.5519`** |
+| **Gain (Multimodal vs H&E-Only)** | — | **`+17.01 pp (+28.88% rel)`** | **`+15.71 pp (+26.81% rel)`** | **`+0.1024`** | **`+0.2151`** | *Target >0.85: not yet met* | — |
+
+### Honest Caveats
+- **BCI labels HER2 at the WSI category level**, not individual patch level (`BCI_dataset/README.txt`).
+- **Cancer Grade, Ki-67, and PD-L1** labels are **not** included in BCI; those heads remain transparently disabled (`trained_tasks: ["her2"]`) until trained on datasets supplying those ground-truth labels.
+- **Full-dataset / end-to-end fine-tuning:** Run `scripts/train_bci_fast.py --max-train 0 --max-test 0` (all `4,873` pairs) or `notebooks/02_colab_training.ipynb` on Google Colab T4 GPU to push fusion cosine similarity above `0.85`.
