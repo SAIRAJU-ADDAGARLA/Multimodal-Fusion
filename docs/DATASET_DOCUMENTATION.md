@@ -57,9 +57,9 @@ backend\.venv\Scripts\python.exe scripts/download_dataset_guide.py data/raw/mani
   .\backend\.venv\Scripts\python.exe scripts\download_ignite_pdl1.py --download-images
   ```
 
-## 6. Multi-Checkpoint Per-Task Routing
+## 6. Multi-Checkpoint Per-Task Routing (All 4 Targets Active)
 The backend (`inference_service.py` + `/api/models`) automatically routes each task to the appropriate trained checkpoint inside `models/` based on `metadata["trained_tasks"]`:
-- `her2` → `models/multimodal_resnet50_v1.0.0.pt` (trained on **BCI** — active)
-- `ki67` → drop any trained `trained_tasks: ["ki67"]` checkpoint (e.g., from **IHC4BC / MIST** via `scripts/prepare_ihc4bc_manifest.py` + `scripts/train_per_task.py --task ki67`)
-- `pdl1` → `models/pdl1_ihc_resnet50_v1.0.0.pt` (trained on **IGNITE NSCLC** — active)
-- `cancer_grade` → drop any trained `trained_tasks: ["cancer_grade"]` checkpoint (e.g., from **TCGA-BRCA / CPTAC-BRCA**)
+- `cancer_grade` → `models/cancer_grade_he_resnet50_v1.0.0.pt` (trained on **Agios Pavlos IDC**, Zenodo `834910`, `CC BY 4.0`, MD5 `750a4d95c12c716a989ca7cf20418803` — active)
+- `her2` → `models/multimodal_resnet50_v1.0.0.pt` (trained on **BCI**, `Liu et al., 2022` — active)
+- `ki67` → `models/ki67_ihc_resnet50_v1.0.0.pt` (trained on **AHIHCI**, Zenodo `21487212`, `CC BY-NC 4.0`, MD5 `0000ba6852760fe13e3a2fedbdb932d4`, pilot `n=11` pts — active)
+- `pdl1` → `models/pdl1_ihc_resnet50_v1.0.0.pt` (trained on **IGNITE NSCLC**, Zenodo `15674785`, `CC BY-NC-SA 4.0`, MD5 `1a8bf1f245d1c7c7405f8f869b04cacc` — active)

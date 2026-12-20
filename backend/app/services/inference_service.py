@@ -251,6 +251,12 @@ def execute_analysis_job(
                 model_name = mm_ckpt.get("model_name", "multimodal_cross_attention")
                 model_version = mm_ckpt.get("model_version", "v1.0.0")
 
+            # If mm_ckpt did not cover cancer_grade but he_ckpt did, surface the trained H&E grading result
+            if cancer_grade is None and he_only_grade is not None:
+                cancer_grade = he_only_grade
+                grade_probs = he_only_probs
+                overall_conf = max(he_only_probs.values()) if he_only_probs else None
+
             # Route any missing tasks (e.g., Ki-67 from IHC4BC, PD-L1 from IGNITE, Grade from TCGA)
             # to specialized trained checkpoints placed in models/
             covered_tasks = {
